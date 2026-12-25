@@ -1,0 +1,31 @@
+{
+  "name": "private-ai-finance-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler dev",
+    "dev:web": "vite",
+    "build": "vite build",
+    "deploy": "npm run db:migrate && npm run build && wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply DB --remote",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "node -e \"import('esbuild').then(e=>e.build({entryPoints:['tests/tracker.test.ts','tests/routes.test.ts'],bundle:true,platform:'node',format:'esm',outdir:'.wrangler/tests',outExtension:{'.js':'.mjs'},external:['node:*','@simplewebauthn/*','jose']})).then(()=>process.exit(0))\" && node --test .wrangler/tests/*.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^13.1.2",
+    "@simplewebauthn/server": "^13.1.2",
+    "hono": "^4.7.10",
+    "jose": "^6.0.11",
+    "preact": "^10.26.6",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250520.0",
+    "@preact/preset-vite": "^2.10.2",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "wrangler": "^4.16.1"
+  }
+}
