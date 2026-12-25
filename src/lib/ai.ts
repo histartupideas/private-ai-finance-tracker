@@ -2,8 +2,9 @@ import { z } from 'zod';
 import type { BudgetRow, PersonaRow } from './planDb';
 import type { Env } from '../types';
 
-export const CHAT_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+export const CHAT_MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
+export const WHISPER_FALLBACK_MODEL = '@cf/openai/whisper';
 
 export const intentSchema = z.discriminatedUnion('action', [
   z.object({
@@ -171,7 +172,8 @@ export async function parseIntentWithAI(
     if (validated.success) {
       return validated.data;
     }
-  } catch {
+  } catch (err) {
+    console.error('parseIntentWithAI failed', err instanceof Error ? err.message : 'unknown');
     return { action: 'unknown', message: 'Could not reach AI right now. Try quick format like "coffee 20" or the + Add form.' };
   }
 
@@ -203,10 +205,28 @@ export async function formatCoachReply(
   }
 }
 
-export async function transcribeAudio(env: Env, audioBytes: Uint8Array): Promise<string> {
-  const result = (await env.AI.run(WHISPER_MODEL as keyof AiModels, {
-    audio: Array.from(audioBytes)
-  } as Record<string, unknown>)) as { text?: string };
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
-  return typeof result?.text === 'string' ? result.text.trim() : '';
+export async function transcribeAudio(env: Env, audioBytes: Uint8Array): Promise<string> {
+  const base64Audio = bytesToBase64(audioBytes);
+  try {
+    const result = (await env.AI.run(WHISPER_MODEL as keyof AiModels, {
+      audio: base64Audio,
+      task: 'transcribe'
+    } as Record<string, unknown>)) as { text?: string };
+    return typeof result?.text === 'string' ? result.text.trim() : '';
+  } catch (err) {
+    console.error('whisper-large-v3-turbo failed, trying fallback', err instanceof Error ? err.message : 'unknown');
+    const fallback = (await env.AI.run(WHISPER_FALLBACK_MODEL as keyof AiModels, {
+      audio: Array.from(audioBytes)
+    } as Record<string, unknown>)) as { text?: string };
+    return typeof fallback?.text === 'string' ? fallback.text.trim() : '';
+  }
 }
